@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏠 House Price Predictor - ML Model</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>House Price Prediction Model</h1>
+        <p style="text-align: center; color: #666;">Train an ML model to predict house prices</p>
+        <form method="POST" enctype="multipart/form-data">
+            <label>Upload CSV Dataset:</label>
+            <input type="file" name="dataset" accept=".csv" required>
+            <button type="submit">Train Model</button>
+        </form>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <ul class="flashes">
+            {% for category, message in messages %}
+              <li class="{{ category }}">{{ message }}</li>
+            {% endfor %}
+            </ul>
+          {% endif %}
+        {% endwith %}
+        <div id="predict-section" style="display:none;">
+            <h2>Predict House Price</h2>
+            <p style="color: #666; font-size: 14px;">Enter property details to predict the price</p>
+            <form id="predict-form">
+                <div id="input-fields"></div>
+                <input type="hidden" name="num_params" id="num_params">
+                <button type="submit">Get Price Prediction</button>
+            </form>
+            <div id="prediction-result" style="display:none;"></div>
+            <button type="button" id="plot-button" style="display:none; margin-top: 20px;" onclick="showPlot()">View Graph</button>
+        </div>
+        <div id="plot-section" style="display:none; margin-top: 30px; padding: 20px; background: #f8f9fa; border-radius: 8px;">
+            <h2>Data Visualization</h2>
+            <button type="button" onclick="hidePlot()" style="background: #6c757d; margin-bottom: 15px;">Hide Graph</button>
+            <div id="chart-container" style="text-align: center; background: white; border-radius: 4px; border: 1px solid #ddd; padding: 15px;">
+                <img id="plot-image" src="" alt="Data Visualization" style="max-width: 100%; height: auto; border-radius: 4px;">
+            </div>
+        </div>
+    </div>
+    <script>
+        let columnNames = [];
+        
+        async function loadColumns() {
+            const res = await fetch('/get_columns', {method: 'POST'});
+            const data = await res.json();
+            if (data.columns && data.columns.length > 0) {
+                columnNames = data.columns;
+                console.log('✅ Columns loaded:', data.columns);
+                document.getElementById('predict-section').style.display = 'block';
+                let inputFields = '';
+                data.columns.forEach((col, idx) => {
+                    inputFields += `
+                    <div style="margin-bottom: 15px;">
+                        <label>${col}:</label>
+                        <input type="number" step="any" name="param${idx+1}" placeholder="Enter ${col}" required>
+                    </div>`;
+                });
+                document.getElementById('input-fields').innerHTML = inputFields;
+                document.getElementById('num_params').value = data.columns.length;
+                console.log('✅ Prediction form ready');
+            }
+        }
+        loadColumns();
+        
+        document.getElementById('predict-form')?.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const res = await fetch('/predict', {method: 'POST', body: formData});
+            const data = await res.json();
+            const resultDiv = document.getElementById('prediction-result');
+            if (data.prediction !== undefined) {
+                resultDiv.style.display = 'block';
+                
+                // Build input summary with column names
+                let inputSummary = '<div style="margin-bottom: 15px; padding: 12px; background: #f0f7ff; border-radius: 4px;">';
+                inputSummary += '<strong>Input Details:</strong><br>';
+                columnNames.forEach((col, idx) => {
+                    const value = formData.get(`param${idx+1}`);
+                    inputSummary += `<div>${col}: ${value}</div>`;
+                });
+                inputSummary += '</div>';
+                
+                // Get accuracy if available, default to 0
+                const accuracy = data.accuracy !== undefined ? data.accuracy.toFixed(2) : 'N/A';
+                
+                resultDiv.innerHTML = inputSummary + 
+                    `<div style="margin-bottom: 10px;"><strong>Model Accuracy: ${accuracy}%</strong></div>` +
+                    `<strong>Predicted House Price: $${data.prediction.toFixed(2)}</strong>`;
+                document.getElementById('plot-button').style.display = 'inline-block';
+            } else {
+                resultDiv.style.display = 'block';
+                resultDiv.innerHTML = `<strong>Error:</strong> ${data.error || 'Unknown error'}`;
+                resultDiv.style.background = '#f8d7da';
+                resultDiv.style.color = '#721c24';
+                document.getElementById('plot-button').style.display = 'none';
+            }
+        });
+        
+        async function loadPlot() {
+            try {
+                console.log('🔄 Loading plot...');
+                
+                const res = await fetch('/plot');
+                const data = await res.json();
+                
+                if (data.error) {
+                    console.error('❌ Backend error:', data.error);
+                    alert('Error: ' + data.error);
+                    return;
+                }
+                
+                if (!data.plot) {
+                    console.error('❌ No plot data received');
+                    alert('No plot data available');
+                    return;
+                }
+                
+                console.log('✅ Plot image received');
+                const imgElement = document.getElementById('plot-image');
+                imgElement.src = data.plot;
+                console.log('✅ Chart displayed successfully!');
+                
+            } catch (error) {
+                console.error('❌ Error loading plot:', error);
+                alert('Error loading plot: ' + error.message);
+            }
+        }
+        
+        async function showPlot() {
+            console.log('📂 Showing plot section...');
+            document.getElementById('plot-section').style.display = 'block';
+            await loadPlot();
+        }
+        
+        function hidePlot() {
+            console.log('📂 Hiding plot section...');
+            document.getElementById('plot-section').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
